@@ -211,7 +211,7 @@ export default function DeadlinesCalendar() {
       case 'project_proposal': return 'bg-teal-500/15 text-teal-600 dark:text-teal-300 border-l-teal-500'
       case 'lab_exam': return 'bg-rose-500/15 text-rose-600 dark:text-rose-300 border-l-rose-500'
       case 'mid': return 'bg-orange-500/15 text-orange-600 dark:text-orange-300 border-l-orange-500'
-      case 'ct': return 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-l-amber-500'
+      case 'ct': return 'bg-red-400/15 text-red-700 dark:text-red-200 border-l-red-400'
       case 'final_exam': return 'bg-red-500/15 text-red-600 dark:text-red-300 border-l-red-500'
       default: return 'bg-blue-500/15 text-blue-600 dark:text-blue-300 border-l-blue-500'
     }
@@ -224,7 +224,7 @@ export default function DeadlinesCalendar() {
       case 'project_proposal': return 'bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/20'
       case 'lab_exam': return 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/20'
       case 'mid': return 'bg-orange-500/15 text-orange-600 dark:text-orange-400 border border-orange-500/20'
-      case 'ct': return 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20'
+      case 'ct': return 'bg-red-400/15 text-red-700 dark:text-red-300 border border-red-400/25'
       case 'final_exam': return 'bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/20'
       default: return 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/20'
     }
@@ -258,7 +258,7 @@ export default function DeadlinesCalendar() {
   if (isLoading) return <div className="p-8 text-[var(--text2)]">Loading Calendar...</div>
 
   return (
-    <div className="flex flex-col h-full min-h-0 gap-6 p-6">
+    <div className="flex flex-col h-full min-h-0 gap-4 p-2 sm:gap-6 sm:p-6">
       <ParticleOverlay />
       {/* Toolbar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -296,7 +296,7 @@ export default function DeadlinesCalendar() {
             <div key={d} className="py-2 sm:py-3 px-1 sm:px-2 text-center text-[10px] sm:text-xs font-bold uppercase tracking-wider text-[var(--text2)]">{d}</div>
           ))}
         </div>
-        <div className="flex-1 grid grid-cols-7 auto-rows-[minmax(60px,1fr)] sm:auto-rows-[minmax(100px,1fr)] bg-[var(--surface)]">
+        <div className="flex-1 grid grid-cols-7 auto-rows-[minmax(88px,1fr)] sm:auto-rows-[minmax(100px,1fr)] bg-[var(--surface)]">
           {calendarCells.map((cell, idx) => {
             const key = getDateKey(cell)
             const dayDeadlines = deadlinesByDate.get(key) || []
@@ -306,20 +306,21 @@ export default function DeadlinesCalendar() {
             return (
               <div
                 key={idx}
-                className={`relative border-r border-b border-[var(--border)]/30 p-2 flex flex-col transition-colors hover:bg-[var(--text2)]/5
+                className={`relative min-w-0 border-r border-b border-[var(--border)]/30 p-1 sm:p-2 flex flex-col transition-colors hover:bg-[var(--text2)]/5
                   ${cell.outside ? 'opacity-30 pointer-events-none' : ''}
                   ${isToday(cell) ? 'bg-[var(--accent)]/5 ring-1 ring-inset ring-[var(--accent)]/20' : ''}`}>
-                <span className={`text-sm font-semibold mb-2 ${isToday(cell) ? 'text-[var(--accent)]' : 'text-[var(--text1)]'}`}>
+                <span className={`text-xs sm:text-sm font-semibold mb-1 sm:mb-2 ${isToday(cell) ? 'text-[var(--accent)]' : 'text-[var(--text1)]'}`}>
                   {cell.day}
                 </span>
-                <div className="flex flex-col gap-1 overflow-y-auto pr-1">
+                <div className="flex flex-col gap-1 overflow-y-auto min-w-0">
                   {visible.map((dl: any) => (
                     <div
                       key={dl._id}
-                      className={`flex items-center gap-1.5 px-2 py-1 rounded text-xs font-medium cursor-pointer border-l-2 transition-all hover:translate-x-0.5 truncate ${getTypeColor(dl.type)}`}
+                      className={`min-w-0 px-1 sm:px-2 py-1 rounded text-[10px] sm:text-xs leading-tight font-semibold cursor-pointer border-l-2 transition-all hover:translate-x-0.5 ${getTypeColor(dl.type)}`}
                       onClick={() => { setSelectedDeadline(dl); setCommentText('') }}
                       title={`${dl.title} — ${getTypeLabel(dl)}`}>
-                      <span className="truncate">{dl.title}</span>
+                      <span className="block break-words sm:hidden">{getTypeLabel(dl)}</span>
+                      <span className="hidden truncate sm:block">{dl.title}</span>
                     </div>
                   ))}
                   {overflow > 0 && (

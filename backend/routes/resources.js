@@ -35,17 +35,10 @@ router.post('/folders', requireUser, async (req, res) => {
   if (!name || name.length > 180) return res.status(400).json({ error: 'Folder names must be 1–180 characters.' })
   if (parentId === undefined) return res.status(400).json({ error: 'Invalid parent folder.' })
   try {
-    const owner = await User.findOne({ uid: req.user.uid }).select('_id').lean()
+    const owner = await User.findOne({ uid: req.user.uid }).select('_id username name email').lean()
     if (!owner) return res.status(404).json({ error: 'User profile not found.' })
     if (parentId && !(await Resource.exists({ _id: parentId, kind: 'folder' }))) return res.status(404).json({ error: 'Parent folder not found.' })
     const folder = await Resource.create({ name, kind: 'folder', parentId, ownerId: owner._id })
-    const allUsers = await User.find().select('_id').lean()
-    void sendNotificationToUsers(
-      allUsers.map(u => u._id),
-      'New Resource Folder Added',
-      `Folder "${name}" was added`,
-      { type: 'resource', itemId: folder._id.toString(), url: '/resources' }
-    )
     res.status(201).json(folder)
   } catch (error) {
     if (error?.code === 11000) return res.status(409).json({ error: 'A folder with that name already exists here.' })
@@ -68,7 +61,7 @@ router.post('/upload', requireUser, express.raw({ type: 'application/pdf', limit
 
   let upload
   try {
-    const owner = await User.findOne({ uid: req.user.uid }).select('_id').lean()
+    const owner = await User.findOne({ uid: req.user.uid }).select('_id username name email').lean()
     if (!owner) return res.status(404).json({ error: 'User profile not found.' })
     if (parentId && !(await Resource.exists({ _id: parentId, kind: 'folder' }))) return res.status(404).json({ error: 'Destination folder not found.' })
 
@@ -80,10 +73,11 @@ router.post('/upload', requireUser, express.raw({ type: 'application/pdf', limit
     })
     const resource = await Resource.create({ name, kind: 'pdf', parentId, ownerId: owner._id, size: req.body.length, fileId: upload.id })
     const allUsers = await User.find().select('_id').lean()
-    void sendNotificationToUsers(
+    const parentFolder = parentId ? await Resource.findById(parentId).select('name').lean() : null
+    await sendNotificationToUsers(
       allUsers.map(u => u._id),
       'New PDF Added',
-      `"${name}" was uploaded`,
+      `New PDF added in ${parentFolder?.name || 'Resources'}, ${name}`,
       { type: 'resource', itemId: resource._id.toString(), url: '/resources' }
     )
     res.status(201).json(resource)

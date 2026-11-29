@@ -38,10 +38,10 @@ router.post('/', requireUser, async (req, res) => {
     })
 
     const allUsers = await User.find().select('_id').lean()
-    void sendNotificationToUsers(
+    await sendNotificationToUsers(
       allUsers.map(u => u._id),
       'New Deadline Added',
-      `"${title}" was added`,
+      `${user.username || user.name || user.email || 'Someone'} added a new deadline`,
       { type: 'deadline', itemId: dl._id.toString(), url: '/calendar' }
     )
 
@@ -69,6 +69,13 @@ router.patch('/:id', requireUser, async (req, res) => {
     if (deadline !== undefined) dl.deadline = new Date(deadline)
 
     await dl.save()
+    const allUsers = await User.find().select('_id').lean()
+    await sendNotificationToUsers(
+      allUsers.map(u => u._id),
+      'Deadline Updated',
+      `${user.username || user.name || user.email || 'Someone'} updated a deadline`,
+      { type: 'deadline', itemId: dl._id.toString(), url: '/calendar' }
+    )
     res.json(dl)
   } catch (error) {
     console.error('Deadline update failed:', error)
@@ -124,10 +131,10 @@ router.post('/:id/comments', requireUser, async (req, res) => {
 
     const populated = await ActivityLog.findById(comment._id).populate('author', 'name email username').lean()
     const allUsers = await User.find().select('_id').lean()
-    void sendNotificationToUsers(
+    await sendNotificationToUsers(
       allUsers.map(u => u._id),
       'New Deadline Comment',
-      `${populated.author?.name || 'Someone'} commented on "${dl.title}"`,
+      `${populated.author?.username || populated.author?.name || populated.author?.email || 'Someone'} commented on a deadline`,
       { type: 'deadline-comment', itemId: dl._id.toString(), url: '/calendar' }
     )
     res.status(201).json(populated)

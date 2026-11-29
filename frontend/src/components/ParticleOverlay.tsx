@@ -3,7 +3,9 @@ import { useTheme } from '../context/ThemeContext'
 
 const COUNT = 24
 
-const SIZES = ['0.4vw', '0.8vw', '1.4vw'] as const
+// vw keeps the effects visible on phones, while clamps avoid oversized shapes
+// on very narrow screens and desktop monitors.
+const SIZES = ['clamp(5px, 1.8vw, 16px)', 'clamp(7px, 2.6vw, 24px)', 'clamp(9px, 3.4vw, 32px)'] as const
 
 const LEAF_COLORS = [
   'rgba(220, 80, 60, 0.55)',
