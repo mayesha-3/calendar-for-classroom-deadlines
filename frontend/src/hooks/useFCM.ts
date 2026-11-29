@@ -26,7 +26,9 @@ export const useFCM = (onWarning?: () => void) => {
         if (permission === 'granted') {
           console.log('Notification permission granted.');
 
-          const swRegistration = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
+          // The app shell and FCM must share one root-scoped worker. Registering
+          // a second worker at `/` replaces the first one and can disable push.
+          const swRegistration = await navigator.serviceWorker.register('/sw.js');
           await navigator.serviceWorker.ready;
 
           const currentToken = await getToken(messaging, {
@@ -40,7 +42,7 @@ export const useFCM = (onWarning?: () => void) => {
             const auth = getAuth();
             const idToken = await auth.currentUser?.getIdToken();
             if (idToken) {
-              await apiFetch(`${BACKEND_URL}/api/profile/device-token`, {
+              const response = await apiFetch(`${BACKEND_URL}/api/profile/device-token`, {
                 method: 'POST',
                 headers: {
                   'Content-Type': 'application/json',
@@ -48,6 +50,9 @@ export const useFCM = (onWarning?: () => void) => {
                 },
                 body: JSON.stringify({ token: currentToken })
               });
+              if (!response.ok) {
+                throw new Error(`Device token registration failed (${response.status})`);
+              }
               registered.current = true;
             }
           } else {

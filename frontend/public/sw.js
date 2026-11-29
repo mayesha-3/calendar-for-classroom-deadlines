@@ -1,3 +1,31 @@
+// FCM background messaging and the PWA app shell share this root-scoped worker.
+importScripts('https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js');
+importScripts('https://www.gstatic.com/firebasejs/10.14.0/firebase-messaging-compat.js');
+
+firebase.initializeApp({
+  apiKey: 'AIzaSyAx0aym6Qg4_rLrFo_7WgVkOsL2mz6FpM8',
+  authDomain: 'confused-14aec.firebaseapp.com',
+  projectId: 'confused-14aec',
+  storageBucket: 'confused-14aec.firebasestorage.app',
+  messagingSenderId: '297505001916',
+  appId: '1:297505001916:web:81c4bb014674be9aa0dbb9',
+});
+
+const messaging = firebase.messaging();
+
+messaging.onBackgroundMessage((payload) => {
+  const title = payload.notification?.title || payload.data?.title || 'Confused CSE 6CF';
+  const body = payload.notification?.body || payload.data?.body || '';
+  const url = payload.data?.url || '/';
+
+  self.registration.showNotification(title, {
+    body,
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    data: { url },
+  });
+});
+
 const CACHE_NAME = 'kanbakan-pwa-v1';
 const STATIC_ASSETS = [
   '/',
