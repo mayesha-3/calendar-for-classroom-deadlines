@@ -31,7 +31,14 @@ if (FIREBASE_SERVICE_ACCOUNT_JSON) {
   );
   serviceAccount = JSON.parse(serviceAccountJson);
 } else {
-  throw new Error("Missing Firebase credentials. Set FIREBASE_SERVICE_ACCOUNT_JSON or FIREBASE_SERVICE_ACCOUNT_PATH in environment.");
+  // Render mounts uploaded secret files under /etc/secrets. This fallback
+  // lets a service use serviceAccountKey.json directly from Render's Secret Files.
+  const renderSecretPath = "/etc/secrets/serviceAccountKey.json";
+  if (fs.existsSync(renderSecretPath)) {
+    serviceAccount = JSON.parse(fs.readFileSync(renderSecretPath, "utf8"));
+  } else {
+    throw new Error("Missing Firebase credentials. Set FIREBASE_SERVICE_ACCOUNT_JSON or FIREBASE_SERVICE_ACCOUNT_PATH, or add /etc/secrets/serviceAccountKey.json.");
+  }
 }
 
 if (!getApps().length) {
