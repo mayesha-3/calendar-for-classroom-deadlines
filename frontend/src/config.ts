@@ -1,6 +1,7 @@
 const backendUrl = import.meta.env.VITE_BACKEND_URL?.trim()
 
 export const BACKEND_URL = backendUrl ? backendUrl.replace(/\/$/, '') : ''
+export const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY?.trim() || ''
 
 export const FIREBASE_CONFIG = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,

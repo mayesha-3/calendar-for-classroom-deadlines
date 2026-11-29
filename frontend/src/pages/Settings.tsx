@@ -141,16 +141,16 @@ export default function Settings() {
     setPushMessage('Registering this device and sending a test…')
     try {
       await registerPushDevice()
-      const response = await apiFetch(`${BACKEND_URL}/api/profile/device-token/test`, { method: 'POST' })
+      const response = await apiFetch(`${BACKEND_URL}/api/profile/push-subscription/test`, { method: 'POST' })
       const result = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(result.error || `Test request failed (${response.status}).`)
-      if (!result.tokenCount) {
-        setPushMessage('No device token is saved for this account. Reopen the app and try again.')
+      if (!result.subscriptionCount) {
+        setPushMessage('No push subscription is saved for this account. Reopen the app and try again.')
       } else if (result.successCount > 0) {
-        setPushMessage(`Firebase accepted the test for ${result.successCount} of ${result.tokenCount} device(s). Check your phone notification tray.`)
+        setPushMessage(`The push service accepted the test for ${result.successCount} of ${result.subscriptionCount} subscription(s). Check your phone notification tray.`)
       } else {
         const codes = Array.isArray(result.errors) ? result.errors.join(', ') : 'unknown error'
-        setPushMessage(`Firebase could not deliver the test (${codes}).`)
+        setPushMessage(`The push service could not deliver the test (${codes}).`)
       }
     } catch (error) {
       setPushMessage(error instanceof Error ? error.message : 'Could not send the test notification.')

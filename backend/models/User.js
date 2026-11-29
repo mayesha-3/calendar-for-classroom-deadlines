@@ -1,5 +1,14 @@
 import mongoose from 'mongoose'
 
+const pushSubscriptionSchema = new mongoose.Schema({
+  endpoint: { type: String, required: true },
+  expirationTime: { type: Number, default: null },
+  keys: {
+    p256dh: { type: String, required: true },
+    auth: { type: String, required: true },
+  },
+}, { _id: false })
+
 const userSchema = new mongoose.Schema(
   {
     uid: { type: String, required: true, unique: true, index: true },
@@ -14,6 +23,7 @@ const userSchema = new mongoose.Schema(
     username: { type: String, unique: true, sparse: true },
     isWarned: { type: Boolean, default: false },
     fcmTokens: [{ type: String, trim: true }],
+    pushSubscriptions: { type: [pushSubscriptionSchema], default: [] },
   },
   { timestamps: true },
 )

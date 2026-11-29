@@ -30,13 +30,17 @@ router.get('/', async (req, res) => {
   }
 })
 
-router.post('/device-token', async (req, res) => {
+router.post('/push-subscription', async (req, res) => {
   const firebaseUser = req.user
   if (!firebaseUser) return res.status(401).json({ error: 'Unauthorized' })
 
-  const { token } = req.body || {}
-  if (!token || typeof token !== 'string') {
-    return res.status(400).json({ error: 'A valid device token is required' })
+  const subscription = req.body || {}
+  if (
+    typeof subscription.endpoint !== 'string' || !subscription.endpoint.startsWith('https://') ||
+    typeof subscription.keys?.p256dh !== 'string' || !subscription.keys.p256dh ||
+    typeof subscription.keys?.auth !== 'string' || !subscription.keys.auth
+  ) {
+    return res.status(400).json({ error: 'A valid Web Push subscription is required.' })
   }
 
   try {
@@ -44,21 +48,30 @@ router.post('/device-token', async (req, res) => {
     // creates the MongoDB user. Resolve/create it here to avoid losing the token.
     const user = await findOrCreateOrBindUser(firebaseUser)
 
-    const cleanedToken = token.trim()
-    const existingTokens = Array.isArray(user.fcmTokens) ? user.fcmTokens : []
-    if (!existingTokens.includes(cleanedToken)) {
-      user.fcmTokens = [...existingTokens, cleanedToken]
-      await user.save()
+    const nextSubscription = {
+      endpoint: subscription.endpoint,
+      expirationTime: subscription.expirationTime || null,
+      keys: { p256dh: subscription.keys.p256dh, auth: subscription.keys.auth },
     }
+    // A browser profile has one push subscription; prevent an account switch
+    // on the same device from leaving notifications attached to the prior user.
+    await User.updateMany(
+      { _id: { $ne: user._id } },
+      { $pull: { pushSubscriptions: { endpoint: nextSubscription.endpoint } } },
+    )
+    user.pushSubscriptions = (user.pushSubscriptions || [])
+      .filter((saved) => saved.endpoint !== nextSubscription.endpoint)
+    user.pushSubscriptions.push(nextSubscription)
+    await user.save()
 
     res.json({ ok: true, registered: true })
   } catch (error) {
-    console.error('Device token registration failed:', error)
-    res.status(500).json({ error: 'Unable to register device token' })
+    console.error('Push subscription registration failed:', error)
+    res.status(500).json({ error: 'Unable to register this device for push notifications.' })
   }
 })
 
-router.post('/device-token/test', async (req, res) => {
+router.post('/push-subscription/test', async (req, res) => {
   const firebaseUser = req.user
   if (!firebaseUser) return res.status(401).json({ error: 'Unauthorized' })
 

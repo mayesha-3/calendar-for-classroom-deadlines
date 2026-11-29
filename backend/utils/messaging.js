@@ -1,54 +1,73 @@
-import { getMessaging } from 'firebase-admin/messaging';
-import User from '../models/User.js';
+import { sendNotification, setVapidDetails } from 'web-push'
+import User from '../models/User.js'
 
-/**
- * Send an FCM notification to an array of user IDs.
- * @param {Array<String>} userIds - Array of MongoDB User ObjectIDs.
- * @param {String} title - Notification title.
- * @param {String} body - Notification body.
- * @param {Object} data - Optional extra data payload.
- */
-export const sendNotificationToUsers = async (userIds, title, body, data = {}) => {
-  try {
-    if (!Array.isArray(userIds) || userIds.length === 0) return { successCount: 0, failureCount: 0 };
+let vapidConfigured = false
 
-    // Fetch the users to get their FCM tokens
-    const users = await User.find({ _id: { $in: userIds } }).lean();
-    
-    // Extract all valid tokens
-    let tokens = [];
-    users.forEach((user) => {
-      if (Array.isArray(user.fcmTokens) && user.fcmTokens.length > 0) {
-        tokens.push(...user.fcmTokens);
-      }
-    });
-
-    if (tokens.length === 0) {
-      console.log(`No FCM tokens found for ${userIds.length} target user(s).`);
-      return { successCount: 0, failureCount: 0, tokenCount: 0, errors: [] };
-    }
-
-    // Deduplicate tokens
-    tokens = [...new Set(tokens)];
-
-    const message = {
-      notification: {
-        title,
-        body,
-      },
-      data: Object.fromEntries(Object.entries(data).map(([key, value]) => [key, String(value ?? '')])),
-      tokens,
-    };
-
-    const response = await getMessaging().sendEachForMulticast(message);
-    console.log(`FCM Multicast sent: ${response.successCount} successes, ${response.failureCount} failures`);
-    const errors = response.responses
-      .filter((result) => !result.success)
-      .map((result) => result.error?.code || 'messaging/unknown-error');
-    if (errors.length) console.error('FCM per-token failures:', errors);
-    return { successCount: response.successCount, failureCount: response.failureCount, tokenCount: tokens.length, errors };
-  } catch (err) {
-    console.error('Error sending FCM notification:', err?.code || err?.message || err);
-    return { successCount: 0, failureCount: 0, tokenCount: 0, errors: [err?.code || 'messaging/send-failed'] };
+const configureWebPush = () => {
+  const publicKey = process.env.VAPID_PUBLIC_KEY
+  const privateKey = process.env.VAPID_PRIVATE_KEY
+  const subject = process.env.VAPID_SUBJECT
+  if (!publicKey || !privateKey || !subject) {
+    const error = new Error('VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, and VAPID_SUBJECT are required.')
+    error.code = 'push/vapid-not-configured'
+    throw error
   }
-};
+  if (!vapidConfigured) {
+    setVapidDetails(subject, publicKey, privateKey)
+    vapidConfigured = true
+  }
+}
+
+/** Send a Web Push notification to all subscriptions belonging to these users. */
+export const sendNotificationToUsers = async (userIds, title, body, data = {}) => {
+  if (!Array.isArray(userIds) || userIds.length === 0) {
+    return { successCount: 0, failureCount: 0, subscriptionCount: 0, errors: [] }
+  }
+
+  const users = await User.find({ _id: { $in: userIds } }).select('_id pushSubscriptions').lean()
+  const subscriptionsByEndpoint = new Map()
+  for (const user of users) {
+    for (const subscription of user.pushSubscriptions || []) {
+      if (subscription?.endpoint && subscription?.keys?.p256dh && subscription?.keys?.auth) {
+        subscriptionsByEndpoint.set(subscription.endpoint, { userId: user._id, subscription })
+      }
+    }
+  }
+
+  const subscriptions = [...subscriptionsByEndpoint.values()]
+  if (!subscriptions.length) {
+    console.log(`No Web Push subscriptions found for ${userIds.length} target user(s).`)
+    return { successCount: 0, failureCount: 0, subscriptionCount: 0, errors: [] }
+  }
+
+  try {
+    configureWebPush()
+  } catch (error) {
+    console.error('Web Push is not configured:', error.code || error.message)
+    return { successCount: 0, failureCount: subscriptions.length, subscriptionCount: subscriptions.length, errors: [error.code || 'push/not-configured'] }
+  }
+
+  const payload = JSON.stringify({ title, body, data })
+  const results = await Promise.all(subscriptions.map(async ({ userId, subscription }) => {
+    try {
+      await sendNotification(subscription, payload, { TTL: 3600, urgency: 'high' })
+      return { success: true }
+    } catch (error) {
+      const statusCode = Number(error.statusCode) || 0
+      if (statusCode === 404 || statusCode === 410) {
+        try {
+          await User.updateOne({ _id: userId }, { $pull: { pushSubscriptions: { endpoint: subscription.endpoint } } })
+        } catch (cleanupError) {
+          console.error('Could not remove expired Web Push subscription:', cleanupError.message)
+        }
+      }
+      return { success: false, error: statusCode ? `webpush/http-${statusCode}` : (error.code || 'webpush/send-failed') }
+    }
+  }))
+
+  const errors = results.filter((result) => !result.success).map((result) => result.error)
+  const successCount = results.length - errors.length
+  console.log(`Web Push sent: ${successCount} successes, ${errors.length} failures`)
+  if (errors.length) console.error('Web Push failures:', errors)
+  return { successCount, failureCount: errors.length, subscriptionCount: subscriptions.length, errors }
+}

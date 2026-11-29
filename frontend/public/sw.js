@@ -1,29 +1,37 @@
-// FCM background messaging and the PWA app shell share this root-scoped worker.
-importScripts('https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js');
-importScripts('https://www.gstatic.com/firebasejs/10.14.0/firebase-messaging-compat.js');
+// Receive standard Web Push payloads (VAPID), independent of Firebase Messaging.
+self.addEventListener('push', (event) => {
+  if (!event.data) return;
+  let payload;
+  try {
+    payload = event.data.json();
+  } catch {
+    payload = { body: event.data.text() };
+  }
 
-firebase.initializeApp({
-  apiKey: 'AIzaSyAx0aym6Qg4_rLrFo_7WgVkOsL2mz6FpM8',
-  authDomain: 'confused-14aec.firebaseapp.com',
-  projectId: 'confused-14aec',
-  storageBucket: 'confused-14aec.firebasestorage.app',
-  messagingSenderId: '297505001916',
-  appId: '1:297505001916:web:81c4bb014674be9aa0dbb9',
-});
-
-const messaging = firebase.messaging();
-
-messaging.onBackgroundMessage((payload) => {
-  const title = payload.notification?.title || payload.data?.title || 'Confused CSE 6CF';
-  const body = payload.notification?.body || payload.data?.body || '';
-  const url = payload.data?.url || '/';
-
-  self.registration.showNotification(title, {
+  const title = payload.title || payload.notification?.title || 'Confused CSE 6CF';
+  const body = payload.body || payload.notification?.body || '';
+  const data = payload.data || {};
+  event.waitUntil(self.registration.showNotification(title, {
     body,
     icon: '/icon-192.png',
     badge: '/icon-192.png',
-    data: { url },
-  });
+    data,
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || '/', self.location.origin);
+  const targetUrl = target.origin === self.location.origin ? target.href : self.location.origin + '/';
+  event.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+    for (const client of windowClients) {
+      if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+        client.navigate(targetUrl);
+        return client.focus();
+      }
+    }
+    return clients.openWindow ? clients.openWindow(targetUrl) : undefined;
+  }));
 });
 
 const CACHE_NAME = 'kanbakan-pwa-v1';
