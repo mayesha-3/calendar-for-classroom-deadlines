@@ -14,8 +14,10 @@ import {
   Clock,
   Trash2,
   Check,
+  Bell,
 } from 'lucide-react'
 import ConfirmDialog from '../components/ConfirmDialog'
+import { registerPushDevice } from '../pushNotifications'
 
 interface Profile {
   _id?: string
@@ -99,6 +101,8 @@ export default function Settings() {
   const queryClient = useQueryClient()
   const [successMsg, setSuccessMsg] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
+  const [pushMessage, setPushMessage] = useState('')
+  const [pushBusy, setPushBusy] = useState(false)
 
   const { data: profile, isLoading } = useQuery({
     queryKey: ['profile'],
@@ -130,6 +134,29 @@ export default function Settings() {
       username: fd.get('username') as string,
       contactEmail: fd.get('contactEmail') as string,
     })
+  }
+
+  const sendPushTest = async () => {
+    setPushBusy(true)
+    setPushMessage('Registering this device and sending a test…')
+    try {
+      await registerPushDevice()
+      const response = await apiFetch(`${BACKEND_URL}/api/profile/device-token/test`, { method: 'POST' })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || `Test request failed (${response.status}).`)
+      if (!result.tokenCount) {
+        setPushMessage('No device token is saved for this account. Reopen the app and try again.')
+      } else if (result.successCount > 0) {
+        setPushMessage(`Firebase accepted the test for ${result.successCount} of ${result.tokenCount} device(s). Check your phone notification tray.`)
+      } else {
+        const codes = Array.isArray(result.errors) ? result.errors.join(', ') : 'unknown error'
+        setPushMessage(`Firebase could not deliver the test (${codes}).`)
+      }
+    } catch (error) {
+      setPushMessage(error instanceof Error ? error.message : 'Could not send the test notification.')
+    } finally {
+      setPushBusy(false)
+    }
   }
 
   if (isLoading) return <div className="p-8 text-[var(--text1)]">Loading settings...</div>
@@ -199,6 +226,15 @@ export default function Settings() {
             </div>
           )}
         </form>
+
+        <div className="mt-8 border-t border-[var(--border)] pt-6">
+          <h3 className="text-[var(--text1)] font-bold mb-1">Push Notifications</h3>
+          <p className="text-[var(--text2)] text-sm mb-4">Register this device and send a test notification to check the push connection.</p>
+          <button type="button" onClick={() => void sendPushTest()} disabled={pushBusy} className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 font-semibold text-white disabled:opacity-50">
+            <Bell size={17} />{pushBusy ? 'Sending test…' : 'Send test notification'}
+          </button>
+          {pushMessage && <p role="status" className="mt-3 text-sm text-[var(--text2)]">{pushMessage}</p>}
+        </div>
 
         {/* Security & Identity */}
         <div className="mt-10 border-t border-[var(--border)] pt-6">

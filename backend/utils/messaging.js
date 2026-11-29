@@ -24,8 +24,8 @@ export const sendNotificationToUsers = async (userIds, title, body, data = {}) =
     });
 
     if (tokens.length === 0) {
-      console.log(`No FCM tokens found for users.`);
-      return;
+      console.log(`No FCM tokens found for ${userIds.length} target user(s).`);
+      return { successCount: 0, failureCount: 0, tokenCount: 0, errors: [] };
     }
 
     // Deduplicate tokens
@@ -42,8 +42,13 @@ export const sendNotificationToUsers = async (userIds, title, body, data = {}) =
 
     const response = await getMessaging().sendEachForMulticast(message);
     console.log(`FCM Multicast sent: ${response.successCount} successes, ${response.failureCount} failures`);
-    return { successCount: response.successCount, failureCount: response.failureCount };
+    const errors = response.responses
+      .filter((result) => !result.success)
+      .map((result) => result.error?.code || 'messaging/unknown-error');
+    if (errors.length) console.error('FCM per-token failures:', errors);
+    return { successCount: response.successCount, failureCount: response.failureCount, tokenCount: tokens.length, errors };
   } catch (err) {
-    console.error('Error sending FCM notification:', err);
+    console.error('Error sending FCM notification:', err?.code || err?.message || err);
+    return { successCount: 0, failureCount: 0, tokenCount: 0, errors: [err?.code || 'messaging/send-failed'] };
   }
 };

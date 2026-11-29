@@ -2,6 +2,7 @@ import express from 'express'
 import User from '../models/User.js'
 import { findOrCreateOrBindUser, purgeUserCompletely } from '../utils/userUtils.js'
 import { isPermanentAdmin } from '../middleware/rbac.js'
+import { sendNotificationToUsers } from '../utils/messaging.js'
 
 const router = express.Router()
 
@@ -39,8 +40,9 @@ router.post('/device-token', async (req, res) => {
   }
 
   try {
-    const user = await User.findOne({ uid: firebaseUser.uid })
-    if (!user) return res.status(404).json({ error: 'User not found' })
+    // A first sign-in can request its token before the profile loading request
+    // creates the MongoDB user. Resolve/create it here to avoid losing the token.
+    const user = await findOrCreateOrBindUser(firebaseUser)
 
     const cleanedToken = token.trim()
     const existingTokens = Array.isArray(user.fcmTokens) ? user.fcmTokens : []
@@ -49,10 +51,29 @@ router.post('/device-token', async (req, res) => {
       await user.save()
     }
 
-    res.json({ ok: true, token: cleanedToken })
+    res.json({ ok: true, registered: true })
   } catch (error) {
     console.error('Device token registration failed:', error)
     res.status(500).json({ error: 'Unable to register device token' })
+  }
+})
+
+router.post('/device-token/test', async (req, res) => {
+  const firebaseUser = req.user
+  if (!firebaseUser) return res.status(401).json({ error: 'Unauthorized' })
+
+  try {
+    const user = await findOrCreateOrBindUser(firebaseUser)
+    const result = await sendNotificationToUsers(
+      [user._id],
+      'Notification Test',
+      'Your phone can receive notifications.',
+      { type: 'notification-test', url: '/settings' },
+    )
+    res.json(result)
+  } catch (error) {
+    console.error('Notification test failed:', error)
+    res.status(500).json({ error: 'Unable to send a test notification.' })
   }
 })
 
